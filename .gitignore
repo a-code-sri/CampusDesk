@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local runtime data & exports (keep fixture JSONs/CSVs tracked)
+data/campusdesk.db
+data/campusdesk.db-shm
+data/campusdesk.db-wal
+data/exports/*
+!data/exports/.gitkeep
+
+# Secrets & local configs
+.env
+.env.local
+claude_desktop_config.local.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
