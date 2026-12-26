@@ -1,5 +1,4 @@
-from campusdesk.graph.builder import run_triage
-
+from campusdesk.graph.builder import get_graph_mermaid, run_triage
 
 def test_audit_pass_flow():
     result = run_triage(
@@ -46,3 +45,27 @@ def test_optional_cgpa_and_skill_flows():
 
     skill_res = run_triage({"mode": "skill_match", "role_input": {"role": "Backend Intern"}})
     assert skill_res["optional_result"]["flow"] == "skill_match"
+
+def test_resolved_items_diff_and_trace():
+    result = run_triage(
+        {
+            "mode": "audit",
+            "draft_path": "24CSB1A05_Lab4.pdf",
+            "rubric_id": "CS301_LAB4",
+            "previous_snapshot": {
+                "missing_items": ["Missing section: References", "Filename does not match required pattern"]
+            },
+        }
+    )
+    assert set(result["resolved_items"]) == {
+        "Missing section: References",
+        "Filename does not match required pattern",
+    }
+    assert len(result["execution_trace"]) == 4
+    assert result["duration_ms"] >= 0
+
+
+def test_graph_mermaid_export():
+    diagram = get_graph_mermaid()
+    assert "check_rubric" in diagram
+    assert "save_snapshot" in diagram

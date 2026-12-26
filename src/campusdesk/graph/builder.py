@@ -1,3 +1,4 @@
+import time
 from typing import Any
 
 from langgraph.graph import END, StateGraph
@@ -27,7 +28,6 @@ def build_triage_graph():
     graph.add_node("cgpa_node", simulate_cgpa_impact_node)
     graph.add_node("skill_match_node", match_role_skill_gap_node)
 
-    # Entry conditional routing (triage)
     graph.set_conditional_entry_point(
         route_entry_mode,
         {
@@ -38,7 +38,6 @@ def build_triage_graph():
         },
     )
 
-    # Main deterministic pipeline
     graph.add_edge("check_rubric", "load_schedule")
     graph.add_edge("load_schedule", "score_and_export")
     graph.add_conditional_edges(
@@ -50,8 +49,6 @@ def build_triage_graph():
         },
     )
     graph.add_edge("save_snapshot", END)
-
-    # Optional Post-MVP routes
     graph.add_edge("cgpa_node", END)
     graph.add_edge("skill_match_node", END)
 
@@ -61,8 +58,14 @@ def build_triage_graph():
 _COMPILED_GRAPH = build_triage_graph()
 
 
+def get_graph_mermaid() -> str:
+    """Return a Mermaid diagram string representing the compiled StateGraph."""
+    return _COMPILED_GRAPH.get_graph().draw_mermaid()
+
+
 def run_triage(payload: dict[str, Any]) -> dict[str, Any]:
     """Single clean entrypoint called by the Phase 4 MCP Gateway (server.py)."""
+    start = time.perf_counter()
     initial_state: CampusDeskState = {
         "mode": payload.get("mode", "audit"),
         "draft_path": payload.get("draft_path", ""),
@@ -71,7 +74,11 @@ def run_triage(payload: dict[str, Any]) -> dict[str, Any]:
         "export_format": payload.get("export_format", "markdown"),
         "cgpa_input": payload.get("cgpa_input", {}),
         "role_input": payload.get("role_input", {}),
+        "previous_snapshot": payload.get("previous_snapshot"),
         "read_only_badge": READ_ONLY_BADGE,
+        "execution_trace": [],
         "errors": [],
     }
-    return dict(_COMPILED_GRAPH.invoke(initial_state))
+    result = dict(_COMPILED_GRAPH.invoke(initial_state))
+    result["duration_ms"] = round((time.perf_counter() - start) * 1000.0, 2)
+    return result

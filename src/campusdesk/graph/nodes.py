@@ -1,6 +1,8 @@
 import logging
 import sys
-from typing import Any
+import time
+from functools import wraps
+from typing import Any, Callable
 
 from .state import CampusDeskState
 
@@ -14,10 +16,23 @@ if not logger.handlers:
 READ_ONLY_BADGE = "[Read-Only / Manual Turn-In]"
 
 
-# ---------------------------------------------------------------------------
+def _trace_node(step_name: str) -> Callable:
+    """Decorator that records node execution time in state['execution_trace']."""
+    def decorator(fn: Callable[[CampusDeskState], dict[str, Any]]):
+        @wraps(fn)
+        def wrapper(state: CampusDeskState) -> dict[str, Any]:
+            start = time.perf_counter()
+            result = fn(state)
+            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            trace = list(state.get("execution_trace", []))
+            trace.append(f"{step_name} ({elapsed_ms:.2f}ms)")
+            result["execution_trace"] = trace
+            return result
+        return wrapper
+    return decorator
+
+
 # Phase 2 & Phase 3 Dependency Adapters (with deterministic offline stubs)
-# When Phases 2 & 3 finish their modules, these imports automatically take over.
-# ---------------------------------------------------------------------------
 def _get_rubric_by_id(rubric_id: str) -> dict[str, Any] | None:
     try:
         from campusdesk.db.repository import get_rubric_by_id
@@ -30,6 +45,15 @@ def _get_rubric_by_id(rubric_id: str) -> dict[str, Any] | None:
             "filename_regex": r"^[0-9A-Za-z]+_Lab[0-9]+\.pdf$",
             "required_sections": ["Abstract", "Methodology", "Results", "References"],
         }
+
+
+def _get_latest_snapshot(rubric_id: str) -> dict[str, Any] | None:
+    try:
+        from campusdesk.db.repository import get_latest_snapshot
+        return get_latest_snapshot(rubric_id)
+    except ImportError:
+        logger.debug("DB module not yet implemented; returning stub previous snapshot")
+        return None
 
 
 def _load_exams_and_deadlines(days_ahead: int = 14) -> list[dict[str, Any]]:
@@ -73,7 +97,6 @@ def _check_rubric_and_filename(draft_path: str, rubric: dict[str, Any]) -> dict[
         return check_rubric_and_filename(draft_path, rubric)
     except ImportError:
         logger.debug("Tools module not yet implemented; using stub rubric check")
-        # Simple deterministic check so both pass & fail paths can be tested cleanly
         if "bad" in draft_path.lower() or "final_v2" in draft_path.lower():
             return {
                 "status": "fail",
@@ -119,8 +142,9 @@ def _export_ics_and_summary(report: dict[str, Any], fmt: str = "markdown") -> di
 
 
 # LangGraph Node Functions
+@_trace_node("check_rubric")
 def check_rubric_and_filename_node(state: CampusDeskState) -> dict[str, Any]:
-    """Node 1: Load rubric and validate the student's draft filename & sections."""
+    """Node 1: Load rubric, validate draft, and diff against the previous snapshot."""
     rubric_id = state.get("rubric_id", "")
     draft_path = state.get("draft_path", "")
 
@@ -133,21 +157,33 @@ def check_rubric_and_filename_node(state: CampusDeskState) -> dict[str, Any]:
                 "missing_items": [f"Rubric '{rubric_id}' not found."],
                 "notes": ["Check your rubric_id or load sample fixtures."],
             },
+            "resolved_items": [],
             "needs_fix": True,
             "read_only_badge": READ_ONLY_BADGE,
         }
 
+    previous = state.get("previous_snapshot")
+    if previous is None:
+        previous = _get_latest_snapshot(rubric_id)
+
     result = _check_rubric_and_filename(draft_path, rubric)
+    current_missing = set(result.get("missing_items", []))
+    prev_missing = set(previous.get("missing_items", [])) if previous else set()
+    resolved_items = sorted(prev_missing - current_missing)
+
     needs_fix = result.get("status") != "pass"
 
     return {
         "rubric": rubric,
+        "previous_snapshot": previous,
         "rubric_result": result,
+        "resolved_items": resolved_items,
         "needs_fix": needs_fix,
         "read_only_badge": READ_ONLY_BADGE,
     }
 
 
+@_trace_node("load_schedule")
 def load_exams_and_deadlines_node(state: CampusDeskState) -> dict[str, Any]:
     """Node 2: Load upcoming exams, labs, and deadlines from local SQLite (or stub)."""
     days_ahead = state.get("days_ahead", 14)
@@ -158,6 +194,7 @@ def load_exams_and_deadlines_node(state: CampusDeskState) -> dict[str, Any]:
     }
 
 
+@_trace_node("score_and_export")
 def score_clashes_and_export_node(state: CampusDeskState) -> dict[str, Any]:
     """Node 3: Score effort-weighted clashes and generate .ics + summary exports."""
     schedule_rows = state.get("schedule_rows", [])
@@ -166,6 +203,7 @@ def score_clashes_and_export_node(state: CampusDeskState) -> dict[str, Any]:
     ranked_clashes = _score_clashes(schedule_rows)
     report_preview = {
         "rubric_result": state.get("rubric_result"),
+        "resolved_items": state.get("resolved_items", []),
         "ranked_clashes": ranked_clashes,
         "read_only_badge": READ_ONLY_BADGE,
     }
@@ -178,6 +216,7 @@ def score_clashes_and_export_node(state: CampusDeskState) -> dict[str, Any]:
     }
 
 
+@_trace_node("save_snapshot")
 def save_audit_snapshot_node(state: CampusDeskState) -> dict[str, Any]:
     """Node 4: Persist the audit outcome locally so students can fix & re-verify."""
     rubric_result = state.get("rubric_result", {})
@@ -198,6 +237,7 @@ def save_audit_snapshot_node(state: CampusDeskState) -> dict[str, Any]:
     }
 
 
+@_trace_node("cgpa_node")
 def simulate_cgpa_impact_node(state: CampusDeskState) -> dict[str, Any]:
     """Optional Post-MVP Node: What-if CGPA scenario recalculator."""
     cgpa_input = state.get("cgpa_input", {})
@@ -212,6 +252,7 @@ def simulate_cgpa_impact_node(state: CampusDeskState) -> dict[str, Any]:
     }
 
 
+@_trace_node("skill_match_node")
 def match_role_skill_gap_node(state: CampusDeskState) -> dict[str, Any]:
     """Optional Post-MVP Node: Syllabus-to-resume internship skill-gap matcher."""
     role_input = state.get("role_input", {})
