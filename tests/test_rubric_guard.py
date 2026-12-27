@@ -67,7 +67,8 @@ def test_common_heading_styles(tmp_path):
     path.write_text(
         "**Abstract**\u2014We study things.\n"
         "## IV. RESULTS AND DISCUSSION\n"
-        "5) References:\n"
+        "5) References:\n",
+        encoding="utf-8",
     )
     assert check_rubric_and_filename(str(path), TEXT_RUBRIC)["status"] == "pass"
 
