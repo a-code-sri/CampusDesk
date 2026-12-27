@@ -1,0 +1,23 @@
+[
+  {
+    "title": "Backend Engineering Intern",
+    "company": "Acme Cloud",
+    "location": "Remote",
+    "url": "https://example.com/jobs/backend-intern",
+    "required_skills": ["Python", "SQL", "FastAPI", "Docker"]
+  },
+  {
+    "title": "ML & Data Intern",
+    "company": "Northstar Labs",
+    "location": "Hyderabad",
+    "url": "https://example.com/jobs/ml-intern",
+    "required_skills": ["Python", "Pandas", "SQL", "PyTorch"]
+  },
+  {
+    "title": "Frontend Intern",
+    "company": "PixelCraft",
+    "location": "Remote",
+    "url": "https://example.com/jobs/frontend-intern",
+    "required_skills": ["TypeScript", "React", "CSS"]
+  }
+]

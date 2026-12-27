@@ -212,12 +212,25 @@ def simulate_cgpa_impact_node(state: CampusDeskState) -> dict[str, Any]:
 def match_role_skill_gap_node(state: CampusDeskState) -> dict[str, Any]:
     """Optional Post-MVP Node: Syllabus-to-resume internship skill-gap matcher."""
     role_input = state.get("role_input", {})
-    return {
-        "optional_result": {
-            "flow": "skill_match",
-            "status": "stub",
-            "message": "Role skill-gap matcher scheduled for Post-MVP.",
-            "received": role_input,
-        },
-        "read_only_badge": READ_ONLY_BADGE,
-    }
+    try:
+        from campusdesk.tools.internship_scout import find_matching_internships
+        matches = find_matching_internships(role_input)
+        return {
+            "optional_result": {
+                "flow": "skill_match",
+                "status": "ok",
+                "matches": matches,
+            },
+            "read_only_badge": READ_ONLY_BADGE,
+        }
+    except ImportError:
+        logger.debug("internship_scout module not yet implemented; returning stub")
+        return {
+            "optional_result": {
+                "flow": "skill_match",
+                "status": "stub",
+                "message": "Role skill-gap matcher scheduled for Post-MVP.",
+                "received": role_input,
+            },
+            "read_only_badge": READ_ONLY_BADGE,
+        }
