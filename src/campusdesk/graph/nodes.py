@@ -4,6 +4,9 @@ import time
 from functools import wraps
 from typing import Any, Callable
 
+from ..tools.clash_engine import score_clashes as _score_clashes
+from ..tools.exporters import export_ics_and_summary as _export_ics_and_summary
+from ..tools.rubric_guard import check_rubric_and_filename as _check_rubric_and_filename
 from .state import CampusDeskState
 
 logger = logging.getLogger("campusdesk.graph")
@@ -32,7 +35,7 @@ def _trace_node(step_name: str) -> Callable:
     return decorator
 
 
-# Phase 2 & Phase 3 Dependency Adapters (with deterministic offline stubs)
+# Phase 3 Dependency Adapters (with deterministic offline stubs)
 def _get_rubric_by_id(rubric_id: str) -> dict[str, Any] | None:
     try:
         from campusdesk.db.repository import get_rubric_by_id
@@ -89,56 +92,6 @@ def _save_audit_snapshot(snapshot: dict[str, Any]) -> int:
     except ImportError:
         logger.debug("DB module not yet implemented; returning stub snapshot id=1")
         return 1
-
-
-def _check_rubric_and_filename(draft_path: str, rubric: dict[str, Any]) -> dict[str, Any]:
-    try:
-        from campusdesk.tools.rubric_guard import check_rubric_and_filename
-        return check_rubric_and_filename(draft_path, rubric)
-    except ImportError:
-        logger.debug("Tools module not yet implemented; using stub rubric check")
-        if "bad" in draft_path.lower() or "final_v2" in draft_path.lower():
-            return {
-                "status": "fail",
-                "missing_items": ["Filename does not match required pattern", "Missing section: References"],
-                "notes": ["Rename file to <RollNo>_Lab<Num>.pdf and add References section."],
-            }
-        return {
-            "status": "pass",
-            "missing_items": [],
-            "notes": ["Filename and required sections verified against stub rubric."],
-        }
-
-
-def _score_clashes(schedule_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    try:
-        from campusdesk.tools.clash_engine import score_clashes
-        return score_clashes(schedule_rows)
-    except ImportError:
-        logger.debug("Tools module not yet implemented; using stub clash scorer")
-        if len(schedule_rows) < 2:
-            return []
-        return [
-            {
-                "title": schedule_rows[0]["title"],
-                "score": 8.5,
-                "overlap_with": schedule_rows[1]["title"],
-                "reason": "High combined effort (9.0h) within 12 hours of next evaluation.",
-            }
-        ]
-
-
-def _export_ics_and_summary(report: dict[str, Any], fmt: str = "markdown") -> dict[str, str]:
-    try:
-        from campusdesk.tools.exporters import export_ics_and_summary
-        return export_ics_and_summary(report, fmt=fmt)
-    except ImportError:
-        logger.debug("Tools module not yet implemented; using stub export paths")
-        ext = "csv" if fmt == "csv" else "md"
-        return {
-            "ics_path": "data/exports/campusdesk_schedule.ics",
-            "summary_path": f"data/exports/readiness_summary.{ext}",
-        }
 
 
 # LangGraph Node Functions
@@ -202,6 +155,9 @@ def score_clashes_and_export_node(state: CampusDeskState) -> dict[str, Any]:
 
     ranked_clashes = _score_clashes(schedule_rows)
     report_preview = {
+        "draft_path": state.get("draft_path", ""),
+        "rubric_id": state.get("rubric_id", ""),
+        "schedule_rows": schedule_rows,
         "rubric_result": state.get("rubric_result"),
         "resolved_items": state.get("resolved_items", []),
         "ranked_clashes": ranked_clashes,
