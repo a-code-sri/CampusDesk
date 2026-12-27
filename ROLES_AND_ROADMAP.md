@@ -20,6 +20,7 @@ campusdesk-mcp/
 │       ├── sample_rubrics.json
 │       ├── sample_grades.csv       # (Post-MVP)
 │       └── sample_roles.json       # (Post-MVP)
+        └──sample_internships.json # (Post-MVP)
 ├── src/
 │   └── campusdesk/
 │       ├── __init__.py
@@ -34,6 +35,7 @@ campusdesk-mcp/
 │       │   ├── exporters.py
 │       │   ├── cgpa_calc.py        # (Post-MVP)
 │       │   └── skill_matcher.py    # (Post-MVP)
+            └── internship_scout.py   # (Post-MVP)
 │       ├── db/                     # [Phase 3] SQLite Local DB Integration
 │       │   ├── schema.py
 │       │   ├── connection.py
@@ -87,7 +89,7 @@ campusdesk-mcp/
   * `rubric_guard.py`: Validate filename regex rules, verify attachments exist and are non-empty, and diff required sections against the assignment prompt/rubric.
   * `clash_engine.py`: Calculate opportunity-cost clash scores across overlapping exams, labs, and internship deadlines using effort weights, proximity, and travel buffers. Return a ranked conflict list.
   * `exporters.py`: Generate downloadable `.ics` calendar files and clean Markdown/CSV readiness summaries in `data/exports/`.
-  * *(Post-MVP)* `cgpa_calc.py` and `skill_matcher.py`.
+  - *(Post-MVP)* `cgpa_calc.py`, `skill_matcher.py`, and `internship_scout.py` (read-only public job API/RSS/fixture fetcher—no HTML scraping or logins).
 * **Guardrails to enforce:**
   * Never execute network submissions or touch external Turn-In buttons.
   * Never read or store portal passwords/credentials.
@@ -102,7 +104,9 @@ campusdesk-mcp/
     * `deadlines` (id, title, category, due_at, effort_hours, buffer_mins)
     * `rubrics` (id, course, filename_regex, required_sections_json)
     * `audit_snapshots` (id, rubric_id, draft_name, status, missing_items_json, clash_score, created_at)
-  * `connection.py`: Connection helper creating `data/campusdesk.db` automatically and seeding it from `data/fixtures/` if empty (**Guided Starter Mode**).
+  * `connection.py`: Connection helper creating `data/campusdesk.db` automatically and seeding it from `data/fixtures/` if empty 
+  - *(Post-MVP)* `internships` cache table or JSON fixture loader for `sample_internships.json`.
+  (**Guided Starter Mode**).
   * `repository.py`: Clean data-access functions (`load_exams_and_deadlines()`, `get_rubric_by_id()`, `save_audit_snapshot()`, `get_latest_snapshot()`).
 * **Deliverable:** Zero-setup local SQLite layer that seamlessly replaces Phase 1's in-memory mock stubs, verified by `tests/test_db_repository.py`.
 
@@ -119,6 +123,8 @@ campusdesk-mcp/
     * *(Optional/Post-MVP)* `simulate_cgpa_impact(...)`, `match_role_skill_gap(...)`
 * **Critical Technical Rule:**
   * `stdout` is strictly reserved for MCP JSON-RPC protocol frames. **Never use `print()`** in any module—route all debug/info logging to `sys.stderr`.
+  * *(Post-MVP)* Called by match_role_skill_gap_node (Phase 1) -> Implemented by Tools (Phase 2)
+    *def find_matching_internships(profile: dict, listings: list[dict] | None = None) -> list[dict]: ...*
 * **Deliverable:** Verified end-to-end Claude Desktop integration using `config/claude_desktop_config.json`.
 
 ---

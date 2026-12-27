@@ -17,7 +17,7 @@ CampusDesk MCP is a **$0, local-first (`stdio`) Model Context Protocol (MCP) ser
 ### Planned (Post-MVP)
 * Live read-only Google Classroom OAuth integration
 * Result-shock CGPA & eligibility cutoff recalculator
-* Syllabus-to-resume internship skill-gap matcher
+* Syllabus-to-resume internship skill-gap matcher & read-only internship scout (public job APIs/RSS/local fixtures—no scraping or logins)
 
 ---
 
